@@ -409,3 +409,9 @@
 [2026-11-30 16:22:38 UTC] Content hash: 12340dab87a6c569...
 [2026-11-30 16:22:38 UTC] No content changes detected
 [2026-11-30 16:22:38 UTC] Done (no changes)
+[2026-12-01 23:19:05 UTC] Starting PTAC calendar sync
+[2026-12-01 23:19:06 UTC] Fetched 6790 characters
+[2026-12-01 23:19:06 UTC] Content hash: 3848302b6c82cbe6...
+[2026-12-01 23:19:06 UTC] Content has changed since last run
+[2026-12-01 23:19:06 UTC] Generating ICS files...
+[2026-12-01 23:19:06 UTC] Generation complete
