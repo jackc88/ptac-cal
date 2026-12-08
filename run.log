@@ -463,3 +463,9 @@
 [2026-12-08 15:14:30 UTC] No previous hash found (first run)
 [2026-12-08 15:14:30 UTC] Generating ICS files...
 [2026-12-08 15:14:30 UTC] Generation complete
+[2026-12-08 15:26:05 UTC] Starting PTAC calendar sync
+[2026-12-08 15:26:06 UTC] Fetched 6781 characters
+[2026-12-08 15:26:06 UTC] Content hash: c4aa47971beec7ef...
+[2026-12-08 15:26:06 UTC] No previous hash found (first run)
+[2026-12-08 15:26:06 UTC] Generating ICS files...
+[2026-12-08 15:26:06 UTC] Generation complete
