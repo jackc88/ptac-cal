@@ -302,8 +302,10 @@ def parse_events(raw_text: str, allowed_groups: set = None, only_all_day: bool =
 
 
 def flush_day(events, year, date_tuple, location, notes, only_all_day: bool, debug: bool):
-    if not notes or (not only_all_day and len(notes) == 0):
+    # Only emit all-day / note events when we are building the all-day calendar
+    if not notes or not only_all_day:
         return
+
     month, day = date_tuple
     summary = " → ".join(notes[:3]) if len(notes) > 3 else " → ".join(notes)
     events.append({
@@ -313,7 +315,6 @@ def flush_day(events, year, date_tuple, location, notes, only_all_day: bool, deb
         'location': location,
         'description': "\n".join(notes)
     })
-
 
 def generate_ics(events, filename, calendar_name: str, with_addresses: bool = False):
     now = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
