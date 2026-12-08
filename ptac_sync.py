@@ -4,8 +4,9 @@ PTAC Calendar Generator
 - Exits early if website content has not changed (content hash)
 - Automatically forces regeneration if any ICS file is missing or empty
 - Writes short timestamped debug lines to run.log
-- Denunzio address: DeNunzio Pool, Faculty Road
-- Start time AM/PM chosen so duration < 6 hours
+- Never treats group codes (AG1/AG2/AG3/SR/JR/VAR) as locations
+- Group calendars only contain that group's timed events
+- All-day notes only go into all-day.ics
 """
 
 import requests
@@ -32,6 +33,7 @@ ADDRESS_MAP = {
 }
 
 GROUPS = ["AG1", "AG2", "AG3", "SR", "JR", "VAR"]
+KNOWN_GROUPS = set(GROUPS)
 
 HASH_FILE = Path("last_content_hash.txt")
 LOG_FILE = Path("run.log")
@@ -203,6 +205,7 @@ def parse_events(raw_text: str, allowed_groups: set = None, only_all_day: bool =
     while i < len(lines):
         line = lines[i]
 
+        # Date detection
         date_m = re.search(r'(\d{1,2})/(\d{1,2})', line)
         if date_m:
             if current_date:
@@ -211,6 +214,8 @@ def parse_events(raw_text: str, allowed_groups: set = None, only_all_day: bool =
             current_date = (month, day)
             current_location = ""
             current_notes = []
+            if debug:
+                print(f"[DEBUG] New date: {month}/{day}")
             i += 1
             continue
 
@@ -218,9 +223,16 @@ def parse_events(raw_text: str, allowed_groups: set = None, only_all_day: bool =
             i += 1
             continue
 
+        # Location detection — never treat group codes as locations
         loc_m = re.match(r'^[A-Z][a-zA-Z& ]{2,}$', line)
         if loc_m and not re.search(r'\d', line):
             loc = loc_m.group(0).strip()
+            if loc.upper() in KNOWN_GROUPS:
+                # This is a group code that got split onto its own line; skip it
+                if debug:
+                    print(f"[DEBUG] Skipping group-as-location: {loc}")
+                i += 1
+                continue
             if loc.lower() in {
                 "august training", "group", "gym and swim",
                 "dryland only!", "suit fitting!", "labor day", "no practices!"
@@ -231,10 +243,12 @@ def parse_events(raw_text: str, allowed_groups: set = None, only_all_day: bool =
                 flush_day(events, year, current_date, current_location, current_notes, only_all_day, debug)
             current_location = loc
             current_notes = []
+            if debug:
+                print(f"[DEBUG] Location: {current_location}")
             i += 1
             continue
 
-        # Group workout or pure time line
+        # Group workout: "JR 6:45 - 8:30 PM"  or  pure time: "7:00 - 9:00 PM"
         workout_m = re.search(
             r'([A-Z0-9]+)\s+(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})\s*([AP]M)?',
             line, re.IGNORECASE
@@ -260,7 +274,10 @@ def parse_events(raw_text: str, allowed_groups: set = None, only_all_day: bool =
                 end_str = pure_time_m.group(2)
                 end_ampm = (pure_time_m.group(3) or '').upper()
 
-            if allowed_groups and group not in allowed_groups and group != "Workout":
+            # Strict group filter: pure-time ("Workout") is excluded from group calendars
+            if allowed_groups and group not in allowed_groups:
+                if debug:
+                    print(f"[DEBUG] Skipped (group filter): {group}")
                 i += 1
                 continue
 
@@ -277,6 +294,9 @@ def parse_events(raw_text: str, allowed_groups: set = None, only_all_day: bool =
                 duration = (end_dt - start_dt).total_seconds() / 3600
                 if duration < 0:
                     end_dt += timedelta(days=1)
+
+                if debug:
+                    print(f"[DEBUG] Adding: {group} {start_dt.strftime('%I:%M %p')}–{end_dt.strftime('%I:%M %p')} @ {current_location}")
 
                 events.append({
                     'summary': f"PTAC {group} Workout" if group != "Workout" else "PTAC Workout",
@@ -302,7 +322,7 @@ def parse_events(raw_text: str, allowed_groups: set = None, only_all_day: bool =
 
 
 def flush_day(events, year, date_tuple, location, notes, only_all_day: bool, debug: bool):
-    # Only emit all-day / note events when we are building the all-day calendar
+    # All-day / note events only go into the all-day calendar
     if not notes or not only_all_day:
         return
 
@@ -316,6 +336,7 @@ def flush_day(events, year, date_tuple, location, notes, only_all_day: bool, deb
         'description': "\n".join(notes)
     })
 
+
 def generate_ics(events, filename, calendar_name: str, with_addresses: bool = False):
     now = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
     events = [ev for ev in events if ev['start'].date() >= now.date()]
@@ -328,14 +349,12 @@ def generate_ics(events, filename, calendar_name: str, with_addresses: bool = Fa
         "CALSCALE:GREGORIAN",
     ]
 
-    # Build a case-insensitive lookup dictionary once
     address_lookup = {k.lower(): v for k, v in ADDRESS_MAP.items()}
 
     for ev in events:
         loc = ev.get('location', '').strip()
         loc_lower = loc.lower()
 
-        # Try exact match first, then partial match
         resolved = None
         if loc_lower in address_lookup:
             resolved = address_lookup[loc_lower]
@@ -377,7 +396,6 @@ def main():
     raw_text = fetch_page()
     log(f"Fetched {len(raw_text)} characters")
 
-    # Automatically force if any ICS file is missing or empty
     force_needed = args.force or not ics_files_ok()
 
     if not has_changed(raw_text, force=force_needed):
